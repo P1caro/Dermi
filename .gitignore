@@ -1,13 +1,6 @@
 venv/
 __pycache__/
-*.py[cod]
-
-# Keep large model binaries out of the source repository.
-models/**/*.keras
-models/**/*.h5
-models/**/*.pt
-models/**/*.pth
-models/**/*.npz
-
-# Uploaded photos are added deliberately when publishing.
-static/uploads/*.jpg
+*.pyc
+static/uploads/*
+!static/uploads/.gitkeep
+models/*/
