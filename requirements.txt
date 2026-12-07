@@ -1,0 +1,14 @@
+flask>=3.0
+pillow>=10.0
+numpy>=1.26
+
+# ConvNeXt-Tiny and DenseNet121 (.keras)
+tensorflow>=2.16
+
+# YOLO26-cls and MobileNetV4 (.pt)
+# On Windows without a GPU, install torch first with:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+torch
+torchvision
+timm>=1.0
+ultralytics>=8.4

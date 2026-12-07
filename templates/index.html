@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% import "_content_id.html" as kulit %}
+{% block title %}Dermi | Kenali kondisi kulitmu dari satu foto{% endblock %}
+{% block body_class %}page-home{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div class="hero-copy">
+    <h1>Kenali kondisi kulitmu dari satu foto.</h1>
+    <p class="lead">Unggah foto close-up kulit wajah. Dermi membaca teksturnya, menunjukkan kondisi yang paling mungkin, lalu memberi rutinitas skincare yang cocok.</p>
+    <div class="hero-actions">
+      <a class="btn" href="{{ url_for('upload') }}">Unggah foto</a>
+      <a class="link" href="#cara-kerja">Lihat cara kerjanya</a>
+    </div>
+  </div>
+
+  <figure class="scanner" data-scanner role="img"
+          aria-label="Lensa pembesar bergerak di atas kulit dan menyebut yang ditemukannya: jerawat, pori-pori besar, tanda penuaan, kulit berminyak, dan kulit kering.">
+    <div class="scanner-disc">
+      <canvas></canvas>
+    </div>
+    <div class="scanner-readout" data-readout aria-hidden="true">
+      <span class="sr-label" data-readout-label>Memindai</span>
+      <span class="sr-name" data-readout-name>Jerawat</span>
+      <span class="sr-score" data-readout-score>…</span>
+    </div>
+  </figure>
+</section>
+
+<section class="band" id="kondisi" aria-labelledby="kondisi-judul">
+  <div class="band-inner">
+    <h2 id="kondisi-judul">Tujuh kondisi yang dikenali Dermi</h2>
+    <p class="section-note">Model dilatih untuk membedakan keluhan kulit sehari-hari yang paling sering ditanyakan.</p>
+    <ul class="conditions">
+      {% for key in kulit.ORDER %}
+      <li><strong>{{ kulit.CARE[key].name }}</strong><span>{{ kulit.CARE[key].short }}</span></li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+
+<section class="steps-wrap" id="cara-kerja" aria-labelledby="cara-judul">
+  <h2 id="cara-judul">Cara kerja</h2>
+  <ol class="steps">
+    <li>
+      <h3>Unggah foto</h3>
+      <p>Foto close-up kulit dengan cahaya merata. Format JPG, PNG, WEBP, atau BMP, maksimal 10 MB.</p>
+    </li>
+    <li>
+      <h3>Dermi mengecek fotonya</h3>
+      <p>Foto yang bukan kulit, hitam-putih, atau terlalu berbeda dari data latih akan ditolak, jadi model tidak menebak sembarangan.</p>
+    </li>
+    <li>
+      <h3>Lihat hasil dan rutinitasnya</h3>
+      <p>Kamu melihat kondisi yang paling mungkin, seberapa yakin modelnya, kemungkinan lain, dan rutinitas skincare pagi serta malam.</p>
+    </li>
+  </ol>
+  <a class="btn" href="{{ url_for('upload') }}">Cek kulit sekarang</a>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/skin-scan.js') }}" defer></script>
+{% endblock %}

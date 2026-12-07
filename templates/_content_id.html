@@ -1,0 +1,106 @@
+{#
+  Dermi — teks kondisi kulit dan panduan perawatan (Bahasa Indonesia).
+  Label dari model (mis. "Pori_Pori_Besar", "Kulit_Kering_atau_Dehidrasi") dicocokkan
+  lewat kata kunci, jadi nama folder dataset yang sedikit berbeda tetap terbaca.
+  Pakai dengan:  {% import "_content_id.html" as kulit %}
+#}
+
+{% set KEYWORDS = [
+  ("jerawat", "acne"),
+  ("kering", "dry"), ("dehidrasi", "dry"),
+  ("kusam", "dull"), ("noda", "dull"),
+  ("sensitif", "sensitive"), ("iritasi", "sensitive"),
+  ("pori", "pores"),
+  ("minyak", "oily"),
+  ("penuaan", "aging"),
+] %}
+
+{% macro cond_key(label) -%}
+  {%- set ns = namespace(key="") -%}
+  {%- set low = (label or "")|lower -%}
+  {%- for word, key in KEYWORDS -%}
+    {%- if not ns.key and word in low -%}{%- set ns.key = key -%}{%- endif -%}
+  {%- endfor -%}
+  {{ ns.key }}
+{%- endmacro %}
+
+{% macro name(label) -%}
+  {%- set key = cond_key(label)|trim -%}
+  {{ CARE[key].name if key in CARE else (label or "")|replace("_", " ") }}
+{%- endmacro %}
+
+{# Panduan perawatan umum, bukan pengobatan medis. #}
+{% set CARE = {
+  "acne": {
+    "name": "Jerawat",
+    "short": "Komedo, whitehead, atau benjolan merah",
+    "about": "Jerawat muncul saat pori tersumbat minyak dan sel kulit mati. Bakteri lalu berkembang di dalam pori dan memicu kemerahan serta bengkak.",
+    "morning": ["Cuci muka dengan cleanser yang lembut dan tidak terlalu berbusa", "Pakai serum niacinamide untuk meredakan kemerahan", "Pakai moisturizer ringan yang non-comedogenic", "Tutup dengan sunscreen minimal SPF 30"],
+    "night": ["Cuci muka untuk mengangkat sunscreen dan minyak", "Oleskan tipis salicylic acid (BHA) atau benzoyl peroxide 2,5–5%", "Pakai moisturizer ringan supaya kulit tidak kering"],
+    "look_for": ["Salicylic acid (BHA)", "Benzoyl peroxide", "Niacinamide", "Adapalene", "Azelaic acid"],
+    "avoid": ["Memencet atau memegang jerawat, karena bisa meninggalkan bekas", "Scrub kasar dan minyak yang berat", "Memakai banyak bahan aktif baru sekaligus"],
+    "doctor": "Jerawatmu terasa sakit dan dalam di bawah kulit, meninggalkan bekas, atau tidak membaik setelah 8–12 minggu perawatan rutin."
+  },
+  "dry": {
+    "name": "Kulit kering",
+    "short": "Terasa ketarik, bersisik, atau kasar",
+    "about": "Kulit kering punya skin barrier yang lemah, sehingga air mudah menguap. Biasanya makin parah karena air panas, AC, dan sabun muka yang keras.",
+    "morning": ["Bilas dengan air saja atau pakai cleanser bertekstur krim", "Pakai hyaluronic acid saat kulit masih lembap", "Kunci dengan moisturizer yang mengandung ceramide", "Tutup dengan sunscreen minimal SPF 30"],
+    "night": ["Cuci muka dengan lembut", "Pakai moisturizer yang lebih kaya daripada pagi hari", "Oleskan tipis squalane atau petroleum jelly di area paling kering"],
+    "look_for": ["Ceramide", "Glycerin", "Hyaluronic acid", "Squalane", "Panthenol"],
+    "avoid": ["Air panas dan mandi terlalu lama", "Sabun muka berbusa yang mengandung sulfat", "Toner beralkohol", "Eksfoliasi lebih dari seminggu sekali"],
+    "doctor": "Kulit sampai pecah-pecah, berdarah, atau gatal dengan bercak merah. Itu bisa jadi eksim yang perlu ditangani dokter."
+  },
+  "dull": {
+    "name": "Kulit kusam",
+    "short": "Warna tidak rata dan kurang cerah",
+    "about": "Kulit kusam biasanya disebabkan oleh tumpukan sel kulit mati, kulit yang kurang terhidrasi, dan kerusakan akibat sinar matahari, sehingga kulit memantulkan lebih sedikit cahaya.",
+    "morning": ["Cuci muka dengan lembut", "Pakai serum vitamin C", "Pakai moisturizer yang menghidrasi", "Tutup dengan sunscreen minimal SPF 30, setiap hari"],
+    "night": ["Cuci muka untuk mengangkat sunscreen dan makeup", "Pakai eksfoliator AHA yang lembut (lactic atau glycolic acid) 1–3 malam per minggu", "Pakai moisturizer"],
+    "look_for": ["Vitamin C", "Niacinamide", "Lactic acid", "Glycolic acid", "Azelaic acid"],
+    "avoid": ["Melewatkan sunscreen", "Eksfoliasi berlebihan", "Tidur tanpa menghapus makeup"],
+    "doctor": "Muncul bercak gelap yang terus melebar atau tidak memudar setelah beberapa bulan memakai sunscreen dan skincare pencerah."
+  },
+  "sensitive": {
+    "name": "Kulit sensitif",
+    "short": "Mudah kemerahan atau perih",
+    "about": "Kulit sensitif cepat bereaksi terhadap produk, cuaca, atau gesekan, biasanya karena skin barrier-nya lemah atau mudah teriritasi.",
+    "morning": ["Cuci muka dengan cleanser yang lembut dan bebas pewangi", "Pakai moisturizer yang menenangkan", "Pakai sunscreen mineral dengan zinc oxide atau titanium dioxide"],
+    "night": ["Cuci muka dengan lembut memakai air hangat suam-suam kuku", "Pakai moisturizer untuk memperbaiki skin barrier", "Lakukan patch test produk baru di area rahang selama beberapa hari dulu"],
+    "look_for": ["Centella asiatica", "Panthenol", "Ceramide", "Colloidal oatmeal", "Allantoin"],
+    "avoid": ["Pewangi (fragrance) dan essential oil", "Toner beralkohol", "Scrub fisik", "Mencoba lebih dari satu produk baru sekaligus"],
+    "doctor": "Kemerahan di pipi atau hidung tidak kunjung hilang, pembuluh darah kecil mulai terlihat, atau kulit terasa terbakar dan bengkak. Itu bisa tanda rosacea atau alergi."
+  },
+  "pores": {
+    "name": "Pori-pori besar",
+    "short": "Pori terlihat jelas, terutama di area T",
+    "about": "Pori terlihat lebih besar saat tersumbat minyak dan saat kulit di sekitarnya kehilangan kekencangan. Pori tidak bisa ditutup permanen, tapi bisa dibuat tampak jauh lebih kecil.",
+    "morning": ["Cuci muka dengan gel cleanser", "Pakai serum niacinamide", "Pakai moisturizer oil-free", "Tutup dengan sunscreen minimal SPF 30"],
+    "night": ["Cuci muka sampai bersih", "Pakai salicylic acid (BHA) 2–3 malam per minggu untuk membersihkan pori", "Di malam lainnya, pakai retinoid yang lembut", "Pakai clay mask seminggu sekali"],
+    "look_for": ["Salicylic acid (BHA)", "Niacinamide", "Retinol", "Kaolin clay"],
+    "avoid": ["Pore strip dan memencet komedo", "Produk berat yang menyumbat pori", "Melewatkan sunscreen, karena membuat kulit cepat kehilangan kekencangan"],
+    "doctor": "Kamu ingin hasil yang lebih cepat. Dokter kulit bisa memberi retinoid resep atau perawatan di klinik."
+  },
+  "oily": {
+    "name": "Kulit berminyak",
+    "short": "Wajah cepat mengilap",
+    "about": "Kulit berminyak terjadi karena kelenjar minyak terlalu aktif. Genetik, hormon, cuaca lembap, dan cuci muka terlalu sering bisa membuatnya makin parah.",
+    "morning": ["Cuci muka dengan gel cleanser yang lembut", "Pakai serum niacinamide", "Pakai moisturizer gel yang oil-free", "Tutup dengan sunscreen matte minimal SPF 30"],
+    "night": ["Cuci muka sekali saja dengan lembut", "Pakai salicylic acid (BHA) beberapa malam per minggu", "Pakai moisturizer ringan"],
+    "look_for": ["Niacinamide", "Salicylic acid (BHA)", "Zinc PCA", "Hyaluronic acid"],
+    "avoid": ["Cuci muka lebih dari dua kali sehari", "Toner dengan alkohol tinggi yang membuat kulit ketarik", "Melewatkan moisturizer"],
+    "doctor": "Minyak tiba-tiba bertambah banyak bersamaan dengan jerawat baru atau perubahan lain di tubuh. Itu bisa berkaitan dengan hormon."
+  },
+  "aging": {
+    "name": "Tanda penuaan",
+    "short": "Garis halus dan kerutan",
+    "about": "Garis halus muncul saat produksi kolagen berkurang dan kulit kehilangan elastisitasnya. Paparan sinar matahari adalah faktor terbesar yang mempercepatnya.",
+    "morning": ["Cuci muka dengan lembut", "Pakai serum vitamin C", "Pakai moisturizer dengan hyaluronic acid", "Tutup dengan sunscreen SPF 30–50, dan pakai ulang saat di luar ruangan"],
+    "night": ["Cuci muka", "Pakai retinoid 2–3 malam per minggu, lalu tambah frekuensinya pelan-pelan", "Pakai moisturizer dengan peptide"],
+    "look_for": ["Retinol", "Vitamin C", "Peptide", "Hyaluronic acid", "Sunscreen"],
+    "avoid": ["Terkena matahari tanpa perlindungan", "Memakai retinoid dan acid yang kuat di malam yang sama", "Merokok"],
+    "doctor": "Kamu ingin hasil yang lebih kuat, misalnya tretinoin resep atau perawatan di klinik. Hindari retinoid kalau sedang hamil atau merencanakan kehamilan."
+  }
+} %}
+
+{% set ORDER = ["acne", "dry", "dull", "sensitive", "pores", "oily", "aging"] %}

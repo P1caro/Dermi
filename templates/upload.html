@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% import "_content_id.html" as kulit %}
+{% block title %}Cek kulit | Dermi{% endblock %}
+{% block body_class %}page-upload{% endblock %}
+
+{% macro candidate_list(items) %}
+<ul class="candidates">
+  {% for cname, pct in items %}
+  <li style="--value: {{ pct }}%"><span class="cand-name">{{ kulit.name(cname) }}</span><span class="cand-bar"><span></span></span><span class="cand-pct">{{ pct|replace(".", ",") }}%</span></li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+
+{% macro analyzed_with() %}
+{% if used_model and elapsed %}
+<p class="result-meta">Dianalisis dengan {{ used_model }} dalam {{ elapsed }}</p>
+{% endif %}
+{% endmacro %}
+
+{% block content %}
+{% set sel = (models | selectattr("id", "equalto", selected_model) | first) or models[0] %}
+{% set image_name = image_url.rsplit("/", 1)[-1] if image_url else "" %}
+<section class="analyzer">
+  <div class="analyzer-input">
+    <h1>Cek kulit</h1>
+    <p class="lead">Pakai foto close-up yang tajam dan tanpa filter. Cahaya siang dari jendela biasanya memberi hasil paling akurat.</p>
+
+    <form class="upload-form" action="{{ url_for('upload') }}" method="post" enctype="multipart/form-data" data-upload-form>
+      <label class="lens dropzone{% if image_url %} has-image{% endif %}" data-dropzone>
+        <input class="visually-hidden" type="file" name="file" accept=".jpg,.jpeg,.png,.webp,.bmp,image/*" data-file-input>
+        <div class="lens-rings" aria-hidden="true"></div>
+        <img class="lens-photo" {% if image_url %}src="{{ image_url }}"{% endif %} alt="Foto yang kamu unggah" data-preview {% if not image_url %}hidden{% endif %}>
+        <span class="dropzone-text" data-drop-text>
+          <strong>Pilih foto</strong>
+          <span>atau seret ke sini</span>
+        </span>
+        <span class="scan-line" aria-hidden="true"></span>
+      </label>
+      <input type="hidden" name="image_name" value="{{ image_name }}" data-image-name>
+
+      <p class="file-name" data-file-name aria-live="polite">{% if image_url %}Pilih foto lain, atau ganti model lalu analisis ulang foto ini.{% endif %}</p>
+
+      <div class="model-picker" data-model-picker>
+        <span class="picker-label" id="model-label">Model</span>
+        <input type="hidden" name="model" value="{{ sel.id }}" data-model-input>
+        <button class="picker-button" type="button" aria-haspopup="listbox" aria-expanded="false"
+                aria-labelledby="model-label model-current" data-picker-button>
+          <span class="picker-current" id="model-current">
+            <strong data-current-name>{{ sel.name }}</strong>
+            <span data-current-summary>{{ sel.summary if sel.available else sel.note }}</span>
+          </span>
+          <svg class="chevron" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="picker-menu" data-picker-menu hidden>
+          <ul role="listbox" tabindex="-1" aria-labelledby="model-label" aria-activedescendant="opt-{{ sel.id }}" data-picker-list>
+            {% for m in models %}
+            <li role="option" id="opt-{{ m.id }}" data-value="{{ m.id }}" data-name="{{ m.name }}" data-summary="{{ m.summary }}"
+                aria-selected="{{ 'true' if m.id == sel.id else 'false' }}"{% if not m.available %} aria-disabled="true"{% endif %}>
+              <span class="opt-main">
+                <span class="opt-name">{{ m.name }}</span>
+                <span class="opt-summary">{{ m.summary if m.available else m.note }}</span>
+              </span>
+              <span class="opt-stats">
+                <span class="opt-acc">{{ m.skin_acc }}%</span>
+                <span class="opt-speed">{{ m.speed }}</span>
+              </span>
+              <svg class="opt-check" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </li>
+            {% endfor %}
+          </ul>
+          <p class="picker-foot">Akurasi pada 7 kondisi kulit di data test, dan waktu analisis per foto di komputer biasa (CPU).</p>
+        </div>
+      </div>
+
+      {% if error %}
+      <p class="alert alert-error" role="alert">{{ error }}</p>
+      {% elif setup_problem %}
+      <p class="alert alert-warn">Beberapa model belum bisa dipakai karena library-nya belum terpasang. Jalankan <code>setup.bat</code>, lalu mulai ulang aplikasi.</p>
+      {% endif %}
+
+      <button class="btn btn-block" type="submit" data-submit>
+        <span data-submit-label>{% if image_url %}Analisis ulang{% else %}Analisis foto{% endif %}</span>
+      </button>
+    </form>
+  </div>
+
+  <div class="analyzer-output" aria-live="polite">
+    {% if status == "ok" %}
+    {% set key = kulit.cond_key(prediction)|trim %}
+    {% set care = kulit.CARE[key] if key in kulit.CARE else none %}
+    <article class="result result-ok">
+      <p class="result-kicker">Kondisi paling mungkin</p>
+      <h2 class="result-name">{{ care.name if care else prediction }}</h2>
+
+      <div class="confidence" style="--value: {{ confidence }}%">
+        <div class="confidence-head">
+          <span>Tingkat keyakinan model</span>
+          <strong>{{ confidence|replace(".", ",") }}%</strong>
+        </div>
+        <div class="meter" role="progressbar" aria-valuenow="{{ confidence }}" aria-valuemin="0" aria-valuemax="100" aria-label="Tingkat keyakinan model"><span></span></div>
+        {{ analyzed_with() }}
+      </div>
+
+      {% if care %}
+      <section class="result-block">
+        <h3>Apa artinya</h3>
+        <p>{{ care.about }}</p>
+      </section>
+
+      <section class="care" aria-labelledby="care-title">
+        <h3 id="care-title">Cara merawatnya</h3>
+        <div class="routine">
+          <div>
+            <h4>Pagi</h4>
+            <ol>{% for step in care.morning %}<li>{{ step }}</li>{% endfor %}</ol>
+          </div>
+          <div>
+            <h4>Malam</h4>
+            <ol>{% for step in care.night %}<li>{{ step }}</li>{% endfor %}</ol>
+          </div>
+        </div>
+
+        <h4>Kandungan yang dicari</h4>
+        <ul class="ingredients">{% for item in care.look_for %}<li>{{ item }}</li>{% endfor %}</ul>
+
+        <h4>Hindari</h4>
+        <ul class="avoid">{% for item in care.avoid %}<li>{{ item }}</li>{% endfor %}</ul>
+
+        <p class="new-product-note">Tambahkan satu produk baru dalam satu waktu, dan beri waktu 4–8 minggu sebelum menilai hasilnya.</p>
+      </section>
+
+      <section class="result-block doctor">
+        <h3>Periksa ke dokter kulit kalau</h3>
+        <p>{{ care.doctor }}</p>
+      </section>
+      {% endif %}
+
+      {% if top_k and top_k|length > 1 %}
+      <section class="result-block">
+        <h3>Kemungkinan lain</h3>
+        {{ candidate_list(top_k[1:]) }}
+      </section>
+      {% endif %}
+    </article>
+
+    {% elif status == "uncertain" %}
+    <article class="result result-uncertain">
+      <p class="result-kicker">Hasil belum pasti</p>
+      <h2 class="result-name">Model ragu di antara beberapa kondisi</h2>
+      <p>{{ reason }}</p>
+      {{ analyzed_with() }}
+      {% if top_k %}
+      <section class="result-block">
+        <h3>Kandidat teratas</h3>
+        {{ candidate_list(top_k) }}
+      </section>
+      {% endif %}
+      <section class="result-block">
+        <h3>Supaya hasilnya lebih jelas</h3>
+        <ul class="tips">
+          <li>Dekatkan kamera ke area kulit yang ingin dicek.</li>
+          <li>Pegang HP dengan stabil supaya fotonya tajam.</li>
+          <li>Pakai cahaya yang merata, hindari bayangan keras dan flash.</li>
+          <li>Coba model lain dari daftar. Untuk foto yang meragukan, model kadang berbeda pendapat.</li>
+        </ul>
+      </section>
+      <section class="result-block">
+        <h3>Yang aman dimulai sekarang</h3>
+        <p>Apa pun kondisinya nanti, rutinitas dasar ini cocok untuk hampir semua jenis kulit: cleanser yang lembut dua kali sehari, moisturizer bebas pewangi, dan sunscreen minimal SPF 30 setiap pagi.</p>
+      </section>
+    </article>
+
+    {% elif status == "rejected" %}
+    <article class="result result-rejected">
+      <p class="result-kicker">Foto tidak dianalisis</p>
+      <h2 class="result-name">Sepertinya ini bukan foto kulit</h2>
+      <p>{{ reason }}</p>
+      {{ analyzed_with() }}
+      <section class="result-block">
+        <h3>Coba foto ulang</h3>
+        <ul class="tips">
+          <li>Foto close-up kulit wajah, bukan seluruh badan atau benda lain.</li>
+          <li>Pakai foto berwarna, bukan hitam-putih.</li>
+          <li>Matikan filter dan efek kecantikan di kamera.</li>
+        </ul>
+      </section>
+    </article>
+
+    {% else %}
+    <article class="result result-empty">
+      <h2 class="result-name">Hasilnya akan muncul di sini</h2>
+      <p>Pilih foto dan model, lalu tekan <strong>Analisis foto</strong>. Biasanya hanya butuh beberapa detik.</p>
+      <ul class="tips">
+        <li>Satu area kulit per foto memberi hasil paling jelas.</li>
+        <li>Hapus makeup tebal sebelum memotret.</li>
+        <li>Bingung pilih model? Pakai yang sudah terpilih: itu model paling akurat yang terpasang.</li>
+      </ul>
+    </article>
+    {% endif %}
+
+    {% if status %}
+    <p class="disclaimer">Hasil ini perkiraan dari model AI, bukan diagnosis dokter.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
