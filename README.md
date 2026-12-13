@@ -19,20 +19,20 @@ Acne, dry or dehydrated skin, dull skin or dark spots, sensitive or irritated sk
 
 ## Models
 
-| Model | Test accuracy | Macro F1 | Skin-only accuracy | CPU latency |
+| Model | Test accuracy | Macro F1 | Skin-only accuracy | CPU latency* |
 | --- | --- | --- | --- | --- |
 | YOLO26-cls | 90.8% | 0.904 | 88.9% | 72 ms |
 | ConvNeXt-Tiny | 89.0% | 0.885 | 86.8% | 1.6 s |
 | DenseNet121 | 88.3% | 0.876 | 85.9% | 613 ms |
 | MobileNetV4 | 86.8% | 0.862 | 84.1% | 42 ms |
 
-Accuracy is measured with test-time augmentation. The models were trained on 8 classes: the 7 conditions plus a "not skin" class. Latency depends on your hardware.
+Accuracy is measured with test-time augmentation. The models were trained on 8 classes: the 7 conditions plus a "not skin" class. *Latency was measured with the original models during training and depends on your hardware.
 
 ## Tech stack
 
 - **Frontend:** React, React Router, Vite
 - **Backend:** Flask
-- **Models:** PyTorch, timm, Ultralytics, TensorFlow/Keras
+- **Models:** ONNX Runtime (trained with PyTorch, timm, Ultralytics and TensorFlow/Keras)
 
 ## Project structure
 
@@ -46,22 +46,9 @@ backend/    Flask API (app.py, inference.py)
 
 You need Node.js 20.19 or newer and Python 3.11 or 3.12.
 
-### 1. Add the model files
+The models are included as ONNX files in `backend/models/`, so no extra download is needed.
 
-The model weights are not stored in this repository because of their size. Put them here:
-
-```
-backend/models/yolo26_cls/best.pt
-backend/models/mobilenetv4/mobilenetv4.pt
-backend/models/convnext_tiny/model.keras
-backend/models/convnext_tiny/ood_stats.npz
-backend/models/densenet121/model.keras
-backend/models/densenet121/ood_stats.npz
-```
-
-Each folder already contains its `model_config.json`.
-
-### 2. Start the backend
+### 1. Start the backend
 
 ```bash
 cd backend
@@ -71,7 +58,7 @@ python app.py
 
 The API runs at `http://127.0.0.1:7860`.
 
-### 3. Start the frontend
+### 2. Start the frontend
 
 In a second terminal:
 
@@ -101,17 +88,9 @@ Open `http://localhost:5173`.
 | GET | `/api/models` | List of models and their availability |
 | POST | `/api/analyze` | Form data with `file` (photo) and `model` (model id). Returns JSON |
 
-## Deployment
+## Deployment (Vercel)
 
-**Backend (Hugging Face Spaces)**
+Import this repository twice, as two projects.
 
-1. Create a new Space with the **Docker** SDK.
-2. Upload the contents of `backend/`, including the model files.
-3. Set `ALLOWED_ORIGINS` in the Space settings to your frontend address.
-
-**Frontend (Vercel)**
-
-1. Import this repository.
-2. Set **Root Directory** to `frontend`.
-3. Add the environment variable `VITE_API_URL` with your Space address.
-4. Deploy.
+1. **Backend:** set **Root Directory** to `backend`. Vercel detects Flask automatically.
+2. **Frontend:** set **Root Directory** to `frontend`, and add the environment variable `VITE_API_URL` with the backend address. Redeploy after changing it.

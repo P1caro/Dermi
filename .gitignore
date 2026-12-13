@@ -7,3 +7,5 @@ __pycache__/
 *.pyc
 backend/models/*/*
 !backend/models/*/model_config.json
+!backend/models/*/model.onnx
+!backend/models/*/ood_stats.npz

@@ -1,15 +1,4 @@
 flask>=3.0
 pillow>=10.0
 numpy>=1.26
-gunicorn>=22.0
-
-# ConvNeXt-Tiny dan DenseNet121 (.keras)
-tensorflow>=2.16
-
-# YOLO26-cls dan MobileNetV4 (.pt)
-# Di Windows tanpa GPU, pasang torch dulu dengan:
-#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-torch
-torchvision
-timm>=1.0
-ultralytics>=8.4
+onnxruntime>=1.20

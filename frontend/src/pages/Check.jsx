@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import ModelPicker from "../components/ModelPicker.jsx";
 import Result from "../components/Result.jsx";
 import { fetchJSON } from "../lib/api.js";
+import shrinkPhoto from "../lib/shrink.js";
 
 const MAX_MB = 10;
 const OK_TYPES = ["image/jpeg", "image/png", "image/webp", "image/bmp"];
@@ -99,10 +100,11 @@ export default function Check() {
 
     setAlert(null);
     setBusy(true);
-    const body = new FormData();
-    body.append("file", photo, photo.name);
-    body.append("model", selected);
     try {
+      const upload = await shrinkPhoto(photo);
+      const body = new FormData();
+      body.append("file", upload, upload.name);
+      body.append("model", selected);
       const r = await fetchJSON("/api/analyze", { method: "POST", body }, 300000);
       if (r.ok && r.data) {
         setResult(r.data);

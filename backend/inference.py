@@ -1,16 +1,12 @@
 """
 Dermi — memuat model dan membuat prediksi, untuk beberapa model sekaligus.
 
-Model yang didukung (dipilih per analisis dari halaman web):
-  yolo26_cls      PyTorch, Ultralytics (.pt)     models/yolo26_cls/
-  convnext_tiny   Keras (.keras)                 models/convnext_tiny/
-  densenet121     Keras (.keras)                 models/densenet121/
-  mobilenetv4     PyTorch, timm (.pt)            models/mobilenetv4/
+Model yang didukung (dipilih per analisis dari halaman web), semuanya ONNX:
+  yolo26_cls, convnext_tiny, densenet121, mobilenetv4
 
-Setiap folder berisi file model + model_config.json (nama kelas, threshold, dan
-metrik test) dan, untuk model Keras, ood_stats.npz (statistik Mahalanobis untuk
-menolak foto bukan kulit). Susunan lama (skinning_model.keras + model_config.json
-+ ood_stats.npz langsung di models/) masih bisa dipakai untuk satu model Keras.
+Setiap folder models/<id>/ berisi model.onnx + model_config.json (nama kelas,
+threshold, metrik test) dan, untuk ConvNeXt dan DenseNet, ood_stats.npz
+(statistik Mahalanobis untuk menolak foto bukan kulit).
 
 Setiap foto melewati pengecekan yang sama sebelum hasilnya keluar:
   1. Cek gambar      terlalu kecil atau hitam-putih -> ditolak
@@ -38,10 +34,6 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from PIL import Image, ImageOps
-
-# Ultralytics tidak perlu mengecek update/unduhan dari internet saat web berjalan
-os.environ.setdefault("YOLO_OFFLINE", "1")
-os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 
 log = logging.getLogger("dermi")
 
@@ -158,43 +150,45 @@ def _read_json(path):
 
 
 # ---------------------------------------------------------------------------
-# Backends
+# Model (ONNX Runtime). "backend" hanya menentukan cara menyiapkan gambar.
 # ---------------------------------------------------------------------------
-class KerasModel:
-    def __init__(self, path, cfg, ood_path):
-        import keras  # imported here so the app starts even without TensorFlow
-        model = keras.models.load_model(path, compile=False)
+class OnnxModel:
+    def __init__(self, path, cfg, ood_path, kind):
+        import onnxruntime as ort  # imported here so the app starts even if it is missing
+        self.net = ort.InferenceSession(path, providers=["CPUExecutionProvider"])
+        self.kind = kind
         self.img_size = int(cfg.get("img_size", 224))
-        n_out = int(model.outputs[0].shape[-1])
-        self.class_names = list(cfg.get("class_names") or DEFAULT_CLASSES)
-        if len(self.class_names) != n_out:
-            self.class_names = DEFAULT_CLASSES[:n_out]
-
+        names = list(cfg.get("class_names") or DEFAULT_CLASSES)
+        # Ultralytics mengurutkan nama kelas menurut abjad
+        self.class_names = sorted(names) if kind == "yolo" else names
+        self.outputs = [o.name for o in self.net.get_outputs()]
         self.ood = None
-        layer_name = cfg.get("feature_layer")
-        feat_layer = None
-        if ood_path and os.path.exists(ood_path):
-            try:
-                feat_layer = model.get_layer(layer_name) if layer_name else next(
-                    l for l in reversed(model.layers) if "GlobalAveragePooling" in type(l).__name__)
-            except (ValueError, StopIteration):
-                feat_layer = None
-        if feat_layer is not None:
-            self.net = keras.Model(model.inputs[0], [feat_layer.output, model.outputs[0]])
+        if "features" in self.outputs and ood_path and os.path.exists(ood_path):
             d = np.load(ood_path)
             self.ood = {"means": d["means"].astype(np.float64),
                         "precision": d["precision"].astype(np.float64),
                         "threshold": float(d["threshold"])}
-        else:
-            self.net = keras.Model(model.inputs[0], [model.outputs[0]])
+
+    def _prepare(self, img):
+        n = self.img_size
+        if self.kind == "yolo":                      # sisi pendek = n, lalu potong tengah
+            w, h = img.size
+            size = (n, int(n * h / w)) if w <= h else (int(n * w / h), n)
+            img = img.resize(size, Image.BILINEAR)
+            left, top = int(round((size[0] - n) / 2.0)), int(round((size[1] - n) / 2.0))
+            x = np.asarray(img.crop((left, top, left + n, top + n)), dtype=np.float32) / 255.0
+            return x.transpose(2, 0, 1)
+        x = np.asarray(img.resize((n, n), Image.BILINEAR), dtype=np.float32)
+        if self.kind == "timm":
+            x = (x / 255.0 - np.array([0.485, 0.456, 0.406], np.float32)) / np.array([0.229, 0.224, 0.225], np.float32)
+            return x.transpose(2, 0, 1)
+        return x                                     # Keras: normalisasi ada di dalam model
 
     def predict(self, imgs):
-        x = np.stack([np.asarray(i.resize((self.img_size, self.img_size), Image.BILINEAR),
-                                 dtype=np.float32) for i in imgs])
-        out = self.net(x, training=False)
-        out = out if isinstance(out, (list, tuple)) else [out]
-        probs = np.asarray(out[-1])
-        feats = np.asarray(out[0]).reshape(len(imgs), -1) if len(out) == 2 else None
+        x = np.stack([self._prepare(i) for i in imgs]).astype(np.float32)
+        out = dict(zip(self.outputs, self.net.run(None, {self.net.get_inputs()[0].name: x})))
+        probs = out.get("probs", out[self.outputs[-1]])
+        feats = out["features"].reshape(len(imgs), -1) if "features" in out else None
         return probs, feats
 
     def mahalanobis(self, feat):
@@ -203,55 +197,13 @@ class KerasModel:
         return float(d2.min())
 
 
-class YoloModel:
-    def __init__(self, path, cfg):
-        from ultralytics import YOLO
-        self.model = YOLO(path)
-        self.img_size = int(cfg.get("img_size", 224))
-        names = self.model.names
-        self.class_names = [names[i] for i in sorted(names)]
-        self.ood = None
-
-    def predict(self, imgs):
-        res = self.model.predict(source=list(imgs), imgsz=self.img_size, verbose=False, device="cpu")
-        return np.stack([r.probs.data.cpu().numpy() for r in res]), None
-
-
-class TimmModel:
-    def __init__(self, path, cfg):
-        import timm
-        import torch
-        ckpt = torch.load(path, map_location="cpu", weights_only=False)
-        self.class_names = list(ckpt.get("class_names") or cfg.get("class_names") or DEFAULT_CLASSES)
-        self.img_size = int(ckpt.get("img_size", cfg.get("img_size", 224)))
-        self.mean = np.asarray(ckpt.get("mean", (0.485, 0.456, 0.406)), dtype=np.float32)
-        self.std = np.asarray(ckpt.get("std", (0.229, 0.224, 0.225)), dtype=np.float32)
-        self.model = timm.create_model(ckpt["model_name"], pretrained=False,
-                                       num_classes=int(ckpt.get("num_classes", len(self.class_names))))
-        self.model.load_state_dict(ckpt["state_dict"])
-        self.model.eval()
-        self.torch = torch
-        self.ood = None
-
-    def predict(self, imgs):
-        torch = self.torch
-        x = np.stack([np.asarray(i.resize((self.img_size, self.img_size), Image.BILINEAR),
-                                 dtype=np.float32) / 255.0 for i in imgs])
-        x = (x - self.mean) / self.std
-        x = torch.from_numpy(x.transpose(0, 3, 1, 2).copy())
-        with torch.no_grad():
-            probs = torch.softmax(self.model(x), dim=1).numpy()
-        return probs, None
-
-
 # ---------------------------------------------------------------------------
-# Cek library yang dibutuhkan tiap jenis model
+# Cek library yang dibutuhkan
 # ---------------------------------------------------------------------------
-BACKEND_LIBS = {"keras": ["tensorflow", "keras"], "yolo": ["torch", "ultralytics"], "timm": ["torch", "timm"]}
 def missing_libs(backend):
     """Library yang belum terpasang di Python yang sedang menjalankan server."""
     importlib.invalidate_caches()        # supaya library yang baru di-install langsung terdeteksi
-    return [m for m in BACKEND_LIBS[backend] if importlib.util.find_spec(m) is None]
+    return [m for m in ["onnxruntime"] if importlib.util.find_spec(m) is None]
 
 
 # ---------------------------------------------------------------------------
@@ -260,7 +212,6 @@ def missing_libs(backend):
 class ModelRegistry:
     def __init__(self, models_dir: str):
         self.models_dir = models_dir
-        self.root_cfg = _read_json(os.path.join(models_dir, "model_config.json"))
         self._loaded = {}
         self._errors = {}
         self._lock = threading.Lock()
@@ -269,20 +220,9 @@ class ModelRegistry:
     # -- where are the files? ----------------------------------------------
     def _discover(self, spec):
         d = os.path.join(self.models_dir, spec["id"])
-        ext = {"keras": ["*.keras", "*.h5"], "yolo": ["*.pt"], "timm": ["*.pt", "*.pth"]}[spec["backend"]]
-        path = _first([os.path.join(d, e) for e in ext] + [os.path.join(d, "**", e) for e in ext])
+        path = _first([os.path.join(d, "model.onnx")])
         cfg = _read_json(os.path.join(d, "model_config.json"))
         ood_path = os.path.join(d, "ood_stats.npz")
-
-        # Susunan lama: satu model Keras langsung di models/, dikenali dari model_config.json
-        root_backbone = (self.root_cfg.get("metrics") or {}).get("backbone")
-        if not path and spec["backend"] == "keras" and root_backbone == spec["id"]:
-            root_model = os.path.join(self.models_dir, self.root_cfg.get("model_file", "skinning_model.keras"))
-            if not os.path.exists(root_model):
-                root_model = _first([os.path.join(self.models_dir, "*.keras")])
-            if root_model:
-                path, cfg = root_model, self.root_cfg
-                ood_path = os.path.join(self.models_dir, self.root_cfg.get("ood_stats_file", "ood_stats.npz"))
 
         metrics = cfg.get("metrics") or {}
         skin_acc = metrics.get("test_acc_skin_only")
@@ -353,12 +293,7 @@ class ModelRegistry:
             if model_id not in self._loaded:
                 t0 = time.time()
                 try:
-                    if e["backend"] == "keras":
-                        m = KerasModel(e["path"], e["cfg"], e["ood_path"])
-                    elif e["backend"] == "yolo":
-                        m = YoloModel(e["path"], e["cfg"])
-                    else:
-                        m = TimmModel(e["path"], e["cfg"])
+                    m = OnnxModel(e["path"], e["cfg"], e["ood_path"], e["backend"])
                 except Exception as exc:  # missing library, broken file, ...
                     log.exception("Failed to load %s", model_id)
                     # Keep this model retryable so the next analysis can try loading it again.
