@@ -1,0 +1,25 @@
+{
+  "class_names": [
+    "Jerawat",
+    "Kulit_Kering_atau_Dehidrasi",
+    "Kulit_Kusam_atau_Noda_Hitam",
+    "Kulit_Sensitif_atau_iritasi",
+    "Pori_Pori_Besar",
+    "Produksi_Minyak_Berlebih",
+    "Tanda_Tanda_Penuaan",
+    "Bukan_Kulit"
+  ],
+  "img_size": 224,
+  "nonskin_class": "Bukan_Kulit",
+  "tta_flip": true,
+  "skin_ratio_threshold": 0.15,
+  "conf_threshold": 0.5,
+  "margin_threshold": 0.05,
+  "metrics": {
+    "backbone": "mobilenetv4",
+    "test_acc_tta": 0.8678,
+    "test_macro_f1": 0.8624,
+    "test_acc_skin_only": 0.8413,
+    "latency_ms_cpu": 42.1
+  }
+}

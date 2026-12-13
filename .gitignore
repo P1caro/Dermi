@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.vercel/
+venv/
+__pycache__/
+*.pyc
+backend/models/*/*
+!backend/models/*/model_config.json
